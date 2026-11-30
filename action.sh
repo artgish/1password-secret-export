@@ -60,7 +60,7 @@ from_sections() {
   for section in "${sections[@]}"; do
     export OP_SECTION_NAME="${section}"
     # shellcheck disable=SC2016
-    value="$(op item get --vault "${OP_VAULT}" "${OP_ITEM}" --format=json | yq -o json '.fields[] | select(.section.label == env(OP_SECTION_NAME) and .label != "notesPlain") | {.label: .value} | . as $item ireduce ({}; . * $item )')"
+    value="$(op item get --vault "${OP_VAULT}" "${OP_ITEM}" --format=json | yq -o json '(.fields[] | select(.section.label == env(OP_SECTION_NAME) and .label != "notesPlain") | {.label: .value}) as $item ireduce ({}; . * $item)')"
     result="$(merge "$result" "$value")"
   done
   echo "$result"
@@ -68,7 +68,7 @@ from_sections() {
 
 from_root() {
   # shellcheck disable=SC2016
-  op item get --vault "${OP_VAULT}" "${OP_ITEM}" --format=json | yq -o json '.fields[] | select(.section.id == "add more" and .label != "notesPlain") | {.label: .value} | . as $item ireduce ({}; . * $item )'
+  op item get --vault "${OP_VAULT}" "${OP_ITEM}" --format=json | yq -o json '(.fields[] | select(.section.id == "add more" and .label != "notesPlain") | {.label: .value}) as $item ireduce ({}; . * $item)'
 }
 
 export_to_file() {
