@@ -78,6 +78,18 @@ export_to_file() {
 	yq . -o shell < <(printf "%s" "${1}") >> "${EXPORT_TO_FILE}"
 }
 
+mask_value() {
+  local line
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${line%$'\r'}"
+    if [[ "$line" =~ [^[:space:]] ]]; then
+      # the runner decodes %XX sequences in command data
+      line="${line//%/%25}"
+      printf '::add-mask::%s\n' "${line//$'\r'/%0D}"
+    fi
+  done < <(printf '%s' "$1")
+}
+
 write_github_env() {
   local key value json tmp
   json="$1"
@@ -93,12 +105,12 @@ write_github_env() {
   set +a
   rm "${tmp}"
   while read -r key; do
+    mask_value "${!key}"
     {
       printf '%s<<__OP_EOF__\n' "$key"
       printf '%s\n' "${!key}"
       printf '__OP_EOF__\n'
     } >> "${GITHUB_ENV}"
-    printf '::add-mask::%s\n' "$key"
   done < <(yq 'keys|.[]' < <(printf "%s" "${json}"))
 }
 
