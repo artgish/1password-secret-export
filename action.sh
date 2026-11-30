@@ -60,7 +60,7 @@ from_sections() {
   for section in "${sections[@]}"; do
     export OP_SECTION_NAME="${section}"
     # shellcheck disable=SC2016
-    value="$(op item get --vault "${OP_VAULT}" "${OP_ITEM}" --format=json | yq -o json '.fields[] | select(.section.label == env(OP_SECTION_NAME) and .label != "notesPlain") | {.label: .value} | . as $item ireduce ({}; . * $item )')"
+    value="$(op item get --vault "${OP_VAULT}" "${OP_ITEM}" --format=json | yq -o json '(.fields[] | select(.section.label == env(OP_SECTION_NAME) and .label != "notesPlain") | {.label: .value}) as $item ireduce ({}; . * $item)')"
     result="$(merge "$result" "$value")"
   done
   echo "$result"
@@ -68,7 +68,7 @@ from_sections() {
 
 from_root() {
   # shellcheck disable=SC2016
-  op item get --vault "${OP_VAULT}" "${OP_ITEM}" --format=json | yq -o json '.fields[] | select(.section.id == "add more" and .label != "notesPlain") | {.label: .value} | . as $item ireduce ({}; . * $item )'
+  op item get --vault "${OP_VAULT}" "${OP_ITEM}" --format=json | yq -o json '(.fields[] | select(.section.id == "add more" and .label != "notesPlain") | {.label: .value}) as $item ireduce ({}; . * $item)'
 }
 
 export_to_file() {
@@ -76,6 +76,18 @@ export_to_file() {
 	file_dir="$(dirname "${EXPORT_TO_FILE}")"
 	mkdir -p "${file_dir}"
 	yq . -o shell < <(printf "%s" "${1}") >> "${EXPORT_TO_FILE}"
+}
+
+mask_value() {
+  local line
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${line%$'\r'}"
+    if [[ "$line" =~ [^[:space:]] ]]; then
+      # the runner decodes %XX sequences in command data
+      line="${line//%/%25}"
+      printf '::add-mask::%s\n' "${line//$'\r'/%0D}"
+    fi
+  done < <(printf '%s' "$1")
 }
 
 write_github_env() {
@@ -93,12 +105,12 @@ write_github_env() {
   set +a
   rm "${tmp}"
   while read -r key; do
+    mask_value "${!key}"
     {
       printf '%s<<__OP_EOF__\n' "$key"
       printf '%s\n' "${!key}"
       printf '__OP_EOF__\n'
     } >> "${GITHUB_ENV}"
-    printf '::add-mask::%s\n' "$key"
   done < <(yq 'keys|.[]' < <(printf "%s" "${json}"))
 }
 
